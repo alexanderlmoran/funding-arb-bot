@@ -1,0 +1,15 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+data/
+logs/
+*.db
+*.db-journal
+evidence/*.png
+evidence/*.jpeg
+.DS_Store
+
+# caches / tool config (not project code)
+.pytest_cache/
+.claude/

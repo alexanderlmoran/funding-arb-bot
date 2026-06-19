@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>funding-arb-bot HUD</title>
+  <style>
+    :root { color-scheme: dark; --bg:#0b0f14; --panel:#121821; --line:#1f2937; --fg:#e5e7eb; --dim:#9ca3af; --ok:#10b981; --bad:#ef4444; --warn:#f59e0b; --accent:#60a5fa; --hot:#f472b6; }
+    html,body { background:var(--bg); color:var(--fg); font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; margin:0; font-size:13px; }
+    header { display:flex; align-items:center; justify-content:space-between; padding:12px 16px; border-bottom:1px solid var(--line); }
+    header h1 { font-size:14px; margin:0; font-weight:600; letter-spacing:0.02em; }
+    .pill { padding:2px 8px; border-radius:999px; background:var(--panel); border:1px solid var(--line); font-size:11px; }
+    .pill.on  { background:rgba(16,185,129,.15); color:var(--ok);  border-color:rgba(16,185,129,.35); }
+    .pill.off { background:rgba(239,68,68,.15); color:var(--bad);  border-color:rgba(239,68,68,.35); }
+    .pill.warn{ background:rgba(245,158,11,.15); color:var(--warn); border-color:rgba(245,158,11,.35); }
+    main { display:grid; grid-template-columns: 1fr 1fr; gap:12px; padding:12px; }
+    .panel { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px; }
+    .panel h2 { font-size:12px; font-weight:600; margin:0 0 8px 0; color:var(--dim); letter-spacing:0.08em; text-transform:uppercase; }
+    button { background:var(--panel); color:var(--fg); border:1px solid var(--line); padding:6px 12px; border-radius:6px; cursor:pointer; font:inherit; }
+    button:hover { border-color:var(--accent); }
+    button.primary { background:rgba(96,165,250,.15); border-color:rgba(96,165,250,.35); color:var(--accent); }
+    button.warn    { background:rgba(245,158,11,.15); border-color:rgba(245,158,11,.35); color:var(--warn); }
+    button.danger  { background:rgba(239,68,68,.15);  border-color:rgba(239,68,68,.35);  color:var(--bad); }
+    button:disabled { opacity:.4; cursor:not-allowed; }
+    .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+    .grid { display:grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap:4px 12px; }
+    .grid > div:nth-child(odd) { color:var(--dim); }
+    table { width:100%; border-collapse:collapse; font-size:12px; }
+    th, td { text-align:left; padding:4px 6px; border-bottom:1px solid var(--line); }
+    th { color:var(--dim); font-weight:500; font-size:11px; text-transform:uppercase; }
+    td.num { text-align:right; font-variant-numeric: tabular-nums; }
+    .venue-bybit { color:var(--accent); }
+    .venue-hyperliquid { color:var(--hot); }
+    .apr-hi { color:var(--hot); font-weight:600; }
+    .apr-mid { color:var(--warn); }
+    .apr-lo { color:var(--dim); }
+    .muted { color:var(--dim); }
+    pre { margin:0; white-space:pre-wrap; word-break:break-word; max-height:280px; overflow:auto; background:#07090d; padding:8px; border-radius:6px; font-size:11px; line-height:1.45; border:1px solid var(--line); }
+    .full { grid-column: 1 / -1; }
+    small { color:var(--dim); }
+    select { background:var(--panel); color:var(--fg); border:1px solid var(--line); padding:4px 8px; border-radius:6px; font:inherit; }
+  </style>
+</head>
+<body>
+<header>
+  <h1>funding-arb-bot</h1>
+  <div class="row">
+    <span id="monitor-pill" class="pill off">monitor off</span>
+    <span id="freshness-pill" class="pill">data: —</span>
+    <span id="tick" class="pill">—</span>
+  </div>
+</header>
+
+<main>
+  <section class="panel">
+    <h2>Monitor</h2>
+    <div class="row" style="margin-bottom:10px;">
+      <button id="btn-start" class="primary">Start</button>
+      <button id="btn-stop"  class="danger">Stop</button>
+      <button id="btn-restart" class="warn">Restart</button>
+      <button id="btn-reset" class="danger">Reset</button>
+      <small id="pid-info" class="muted">—</small>
+    </div>
+    <div class="grid" id="stats"></div>
+  </section>
+
+  <section class="panel">
+    <h2>Rows by venue</h2>
+    <table id="by-venue"><thead><tr><th>venue</th><th class="num">rows</th></tr></thead><tbody></tbody></table>
+    <div class="sep"></div>
+    <h2 style="margin-top:12px;">Config</h2>
+    <div class="grid" id="config"></div>
+  </section>
+
+  <section class="panel full">
+    <h2>
+      Top funding leaderboard
+      <select id="window">
+        <option value="1h" selected>last 1h</option>
+        <option value="6h">last 6h</option>
+        <option value="24h">last 24h</option>
+        <option value="7d">last 7d</option>
+      </select>
+      <small id="leaderboard-info"></small>
+    </h2>
+    <table id="leaderboard">
+      <thead><tr>
+        <th>#</th><th>venue</th><th>symbol</th>
+        <th class="num">cycle</th>
+        <th class="num">rate/cycle</th>
+        <th class="num">APR</th>
+        <th class="num">samples</th>
+      </tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+
+  <section class="panel full">
+    <h2>
+      Trending
+      <select id="trend-window">
+        <option value="10m">last 10m</option>
+        <option value="30m" selected>last 30m</option>
+        <option value="1h">last 1h</option>
+        <option value="3h">last 3h</option>
+        <option value="6h">last 6h</option>
+      </select>
+      <select id="trend-mode">
+        <option value="last2" selected>last 2 reads (edges.md §5)</option>
+        <option value="slope">slope (OLS)</option>
+      </select>
+      <label style="font-size:12px;"><input type="checkbox" id="trend-rising" checked> rising only</label>
+      <label style="font-size:12px;">min APR: <input type="number" id="trend-min-apr" value="0.50" step="0.05" min="0" style="width:60px;"></label>
+      <small id="trend-info"></small>
+    </h2>
+    <table id="trend">
+      <thead><tr>
+        <th>#</th><th>symbol</th>
+        <th class="num">APR (now)</th>
+        <th class="num" id="trend-col3">Δ (bp)</th>
+        <th class="num">rising</th>
+        <th class="num muted" id="trend-col5">dt (s)</th>
+      </tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+
+  <section class="panel full">
+    <h2>Log tail <small>logs/monitor.log</small></h2>
+    <pre id="log"></pre>
+  </section>
+</main>
+
+<script>
+const $ = (sel) => document.querySelector(sel);
+
+function fmtPct(x, d=2){ return (x*100).toFixed(d) + "%"; }
+function aprClass(apr){ if (apr >= 0.50) return "apr-hi"; if (apr >= 0.15) return "apr-mid"; if (apr <= 0) return "apr-lo"; return ""; }
+
+async function fetchStatus(){
+  try {
+    const r = await fetch("/api/status");
+    const data = await r.json();
+    render(data);
+    $("#tick").textContent = new Date().toLocaleTimeString();
+  } catch (e) {
+    $("#tick").textContent = "offline";
+  }
+}
+
+async function fetchLeaderboard(){
+  const w = $("#window").value;
+  try {
+    const r = await fetch(`/api/funding?window=${w}&limit=30`);
+    const data = await r.json();
+    renderLeaderboard(data);
+  } catch (e) { /* ignore */ }
+}
+
+async function fetchTrend(){
+  const w = $("#trend-window").value;
+  const m = $("#trend-mode").value;
+  const rising = $("#trend-rising").checked ? "1" : "0";
+  const minApr = $("#trend-min-apr").value || "0";
+  try {
+    const r = await fetch(`/api/trend?mode=${m}&window=${w}&rising_only=${rising}&min_apr=${minApr}&limit=20`);
+    const data = await r.json();
+    renderTrend(data);
+  } catch (e) { /* ignore */ }
+}
+
+function renderTrend(d){
+  const rows = d.rows || [];
+  $("#trend-info").textContent = `${rows.length} rows · ${d.mode}`;
+  // Swap column headers for slope mode.
+  if (d.mode === "slope") {
+    $("#trend-col3").textContent = "slope/hr (bp)";
+    $("#trend-col5").textContent = "N";
+  } else {
+    $("#trend-col3").textContent = "Δ (bp)";
+    $("#trend-col5").textContent = "dt (s)";
+  }
+  $("#trend tbody").innerHTML = rows.length
+    ? rows.map((r,i) => {
+        const apr = d.mode === "slope" ? r.apr_avg : r.apr_now;
+        const col3 = d.mode === "slope" ? (r.slope_per_hour*10000).toFixed(3)
+                                        : (r.delta*10000).toFixed(2);
+        const rising = d.mode === "slope" ? (r.slope_per_hour > 0 ? "↑" : "↓")
+                                          : (r.rising ? "↑" : "↓");
+        const col5 = d.mode === "slope" ? r.samples : Math.round(r.dt_sec);
+        return `<tr>
+          <td class="muted">${i+1}</td>
+          <td>${r.symbol}</td>
+          <td class="num ${aprClass(apr)}">${fmtPct(apr || 0, 1)}</td>
+          <td class="num">${col3}</td>
+          <td class="num">${rising}</td>
+          <td class="num muted">${col5}</td>
+        </tr>`;
+      }).join("")
+    : `<tr><td colspan="6" class="muted">no data</td></tr>`;
+}
+
+function render(d){
+  const m = d.monitor || {};
+  const pill = $("#monitor-pill");
+  if (m.running) { pill.textContent = "monitor on · pid "+m.pid; pill.className = "pill on"; }
+  else           { pill.textContent = "monitor off"; pill.className = "pill off"; }
+  $("#pid-info").textContent = m.running ? `pid ${m.pid}` : (m.last_pid ? `last pid ${m.last_pid}` : "");
+
+  const db = d.db || {};
+  const fresh = $("#freshness-pill");
+  if (db.seconds_since_last == null) {
+    fresh.textContent = "data: none"; fresh.className = "pill off";
+  } else if (db.seconds_since_last > 180) {
+    fresh.textContent = `data: stale ${db.seconds_since_last}s`; fresh.className = "pill warn";
+  } else {
+    fresh.textContent = `data: ${db.seconds_since_last}s`; fresh.className = "pill on";
+  }
+
+  $("#stats").innerHTML = [
+    ["total funding rows", (db.total_funding_rows ?? 0).toLocaleString()],
+    ["open positions", db.open_positions ?? 0],
+    ["seconds since last poll", db.seconds_since_last ?? "—"],
+    ["db path", (d.config?.db_path || "").split("/").slice(-2).join("/")],
+  ].map(([k,v]) => `<div>${k}</div><div>${v}</div>`).join("");
+
+  const vrows = Object.entries(db.rows_by_venue || {}).sort((a,b)=>b[1]-a[1]);
+  $("#by-venue tbody").innerHTML = vrows.length
+    ? vrows.map(([v,n]) => `<tr><td class="venue-${v}">${v}</td><td class="num">${n.toLocaleString()}</td></tr>`).join("")
+    : `<tr><td colspan="2" class="muted">no data yet</td></tr>`;
+
+  $("#config").innerHTML = [
+    ["poll interval", `${d.config?.poll_interval_sec ?? "—"}s`],
+    ["bybit symbols", (d.config?.bybit_symbols || []).join(", ") || "(none — US geo-blocked)"],
+  ].map(([k,v]) => `<div>${k}</div><div>${v}</div>`).join("");
+
+  $("#log").textContent = (d.log_tail || []).join("\n");
+  $("#log").scrollTop = $("#log").scrollHeight;
+}
+
+function renderLeaderboard(d){
+  const rows = d.rows || [];
+  $("#leaderboard-info").textContent = `${rows.length} rows`;
+  $("#leaderboard tbody").innerHTML = rows.length
+    ? rows.map((r,i) => `
+        <tr>
+          <td class="muted">${i+1}</td>
+          <td class="venue-${r.exchange}">${r.exchange}</td>
+          <td>${r.symbol}</td>
+          <td class="num">${r.cycle_h}h</td>
+          <td class="num">${(r.rate_avg*100).toFixed(4)}%</td>
+          <td class="num ${aprClass(r.apr_avg)}">${fmtPct(r.apr_avg, 1)}</td>
+          <td class="num muted">${r.samples}</td>
+        </tr>`).join("")
+    : `<tr><td colspan="7" class="muted">no data in window yet</td></tr>`;
+}
+
+async function post(url){
+  const r = await fetch(url, { method:"POST", headers:{"Content-Type":"application/json"} });
+  return r.json();
+}
+
+$("#btn-start").onclick   = async () => { await post("/api/monitor/start"); fetchStatus(); };
+$("#btn-stop").onclick    = async () => { await post("/api/monitor/stop");  fetchStatus(); };
+$("#btn-restart").onclick = async () => {
+  const b = $("#btn-restart"); b.disabled = true; const prev = b.textContent; b.textContent = "Restarting…";
+  try { await post("/api/monitor/restart"); } finally { b.disabled = false; b.textContent = prev; fetchStatus(); }
+};
+$("#btn-reset").onclick = async () => {
+  if (!confirm("Reset wipes all collected funding_history and events (positions are kept). Monitor will be stopped. Continue?")) return;
+  const b = $("#btn-reset"); b.disabled = true; const prev = b.textContent; b.textContent = "Resetting…";
+  try {
+    const res = await post("/api/monitor/reset?confirm=yes");
+    alert(`Reset complete.\nDeleted ${res.deleted_funding_rows} funding rows, ${res.deleted_event_rows} events.`);
+  } finally {
+    b.disabled = false; b.textContent = prev; fetchStatus(); fetchLeaderboard();
+  }
+};
+$("#window").onchange = fetchLeaderboard;
+$("#trend-window").onchange = fetchTrend;
+$("#trend-mode").onchange = fetchTrend;
+$("#trend-rising").onchange = fetchTrend;
+$("#trend-min-apr").onchange = fetchTrend;
+
+fetchStatus();
+fetchLeaderboard();
+fetchTrend();
+setInterval(fetchStatus, 3000);
+setInterval(fetchLeaderboard, 10000);
+setInterval(fetchTrend, 15000);
+</script>
+</body>
+</html>
